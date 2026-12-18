@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Aniversário Amanda - Cabine de Fotos</title>
-  <script src="https://jsdelivr.net"></script>
+  <script src="https://unpkg.com"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #111; color: #fff; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 15px; }
@@ -23,7 +23,7 @@
     #btn-retake { background: #444; color: #fff; }
     #btn-save { background: #28a745; color: #fff; }
     .hidden { display: none !important; }
-    #status { margin-top: 10px; font-size: 0.9rem; color: #ccc; text-align: center; }
+    #status { margin-top: 10px; font-size: 0.9rem; color: #f8d568; text-align: center; padding: 0 10px; }
   </style>
 </head>
 <body>
@@ -31,35 +31,31 @@
   <h1>✨ Aniversário da Amanda ✨</h1>
 
   <div class="camera-box">
-    <video id="video" class="mirror" autoplay playsinline></video>
+    <video id="video" class="mirror" autoplay playsinline muted></video>
     <canvas id="canvas" class="hidden"></canvas>
-    <svg id="frame-overlay" viewBox="0 0 1080 1920" xmlns="http://w3.org"></svg>
+    <svg id="frame-overlay" viewBox="0 0 1080 1920"></svg>
   </div>
 
   <div class="frames-bar" id="frames-bar">
-    <button class="frame-btn active" data-frame="gold">✨ Dourada</button>
-    <button class="frame-btn" data-frame="polaroid">📸 Polaroid</button>
-    <button class="frame-btn" data-frame="neon">💖 Neon</button>
-    <button class="frame-btn" data-frame="none">Sem Moldura</button>
+    <button type="button" class="frame-btn active" data-frame="gold">✨ Dourada</button>
+    <button type="button" class="frame-btn" data-frame="polaroid">📸 Polaroid</button>
+    <button type="button" class="frame-btn" data-frame="neon">💖 Neon</button>
+    <button type="button" class="frame-btn" data-frame="none">Sem Moldura</button>
   </div>
 
   <div class="controls" id="camera-controls">
-    <button class="action" id="btn-flip">🔄 Virar</button>
-    <button class="action" id="btn-snap">📷 Tirar Foto</button>
+    <button type="button" class="action" id="btn-flip">🔄 Virar</button>
+    <button type="button" class="action" id="btn-snap">📷 Tirar Foto</button>
   </div>
 
   <div class="controls hidden" id="preview-controls">
-    <button class="action" id="btn-retake">↩️ Outra</button>
-    <button class="action" id="btn-save">⬇️ Salvar e Enviar</button>
+    <button type="button" class="action" id="btn-retake">↩️ Outra</button>
+    <button type="button" class="action" id="btn-save">⬇️ Salvar e Enviar</button>
   </div>
 
   <p id="status"></p>
 
   <script>
-    const SUPABASE_URL = 'https://supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_STdUQf2GS81evFeb3YJLGg_KAQ-_f_A';
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
     const overlay = document.getElementById('frame-overlay');
@@ -67,6 +63,17 @@
     let facingMode = 'user';
     let currentFrame = 'gold';
     let stream = null;
+
+    let supabaseClient = null;
+    try {
+      const SUPABASE_URL = 'https://supabase.co';
+      const SUPABASE_KEY = 'sb_publishable_STdUQf2GS81evFeb3YJLGg_KAQ-_f_A';
+      if (window.supabase) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+    } catch (err) {
+      console.log('Aviso Supabase:', err);
+    }
 
     const framesSVG = {
       gold: `
@@ -102,11 +109,13 @@
     async function startCamera() {
       if (stream) stream.getTracks().forEach(t => t.stop());
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingMode }, audio: false });
         video.srcObject = stream;
+        await video.play();
         video.classList.toggle('mirror', facingMode === 'user');
+        statusText.textContent = '';
       } catch (e) {
-        statusText.textContent = 'Permita o acesso à câmera no navegador.';
+        statusText.textContent = '⚠️ Toque no cadeado ao lado do endereço do site e permita o uso da Câmera.';
       }
     }
     startCamera();
@@ -117,6 +126,10 @@
     };
 
     document.getElementById('btn-snap').onclick = () => {
+      if (!video.videoWidth) {
+        statusText.textContent = 'Aguardando a câmera carregar...';
+        return;
+      }
       canvas.width = 1080;
       canvas.height = 1920;
       const ctx = canvas.getContext('2d');
@@ -141,13 +154,16 @@
       ctx.restore();
 
       if (currentFrame !== 'none') {
-        const svgData = `<svg xmlns="http://w3.org" width="1080" height="1920" viewBox="0 0 1080 1920">${framesSVG[currentFrame]}</svg>`;
+        const svgStr = '<svg xmlns="http://w3.org" width="1080" height="1920" viewBox="0 0 1080 1920">' + framesSVG[currentFrame] + '</svg>';
+        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
         const img = new Image();
         img.onload = () => {
           ctx.drawImage(img, 0, 0);
+          URL.revokeObjectURL(url);
           showPreview();
         };
-        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgData);
+        img.src = url;
       } else {
         showPreview();
       }
@@ -177,19 +193,23 @@
       canvas.toBlob(async (blob) => {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `festa-amanda-${Date.now()}.jpg`;
+        link.download = 'festa-amanda-' + Date.now() + '.jpg';
         link.click();
 
-        const fileName = `foto_${Date.now()}.jpg`;
-        const { error: uploadError } = await supabaseClient.storage
-          .from('party-photos')
-          .upload(fileName, blob, { contentType: 'image/jpeg' });
+        if (supabaseClient) {
+          const fileName = 'foto_' + Date.now() + '.jpg';
+          const { error: uploadError } = await supabaseClient.storage
+            .from('party-photos')
+            .upload(fileName, blob, { contentType: 'image/jpeg' });
 
-        if (!uploadError) {
-          await supabaseClient.from('photos').insert([{ storage_path: fileName, caption: currentFrame }]);
-          statusText.textContent = '✅ Foto salva no seu celular e enviada para a festa!';
+          if (!uploadError) {
+            await supabaseClient.from('photos').insert([{ storage_path: fileName, caption: currentFrame }]);
+            statusText.textContent = '✅ Foto salva no celular e enviada para a nuvem da festa!';
+          } else {
+            statusText.textContent = '✅ Foto salva no celular! (Falta liberar permissão de upload no bucket Supabase)';
+          }
         } else {
-          statusText.textContent = '✅ Foto salva no celular! (Verifique as políticas do bucket no Supabase para envio na nuvem)';
+          statusText.textContent = '✅ Foto salva no seu celular!';
         }
       }, 'image/jpeg', 0.9);
     };
