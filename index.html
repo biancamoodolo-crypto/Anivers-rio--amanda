@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Aniversário Amanda - Cabine de Fotos</title>
-  <script src="https://unpkg.com"></script>
+  <script src="https://jsdelivr.net"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #111; color: #fff; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 15px; }
@@ -33,7 +33,7 @@
   <div class="camera-box">
     <video id="video" class="mirror" autoplay playsinline muted></video>
     <canvas id="canvas" class="hidden"></canvas>
-    <svg id="frame-overlay" viewBox="0 0 1080 1920"></svg>
+    <canvas id="frame-overlay" width="1080" height="1920"></canvas>
   </div>
 
   <div class="frames-bar" id="frames-bar">
@@ -72,32 +72,67 @@
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       }
     } catch (err) {
-      console.log('Aviso Supabase:', err);
+      console.log(err);
     }
 
-    const framesSVG = {
-      gold: `
-        <rect x="30" y="30" width="1020" height="1860" rx="40" fill="none" stroke="#f8d568" stroke-width="18"/>
-        <rect x="55" y="55" width="970" height="1810" rx="25" fill="none" stroke="#ffffff" stroke-width="4" stroke-dasharray="15,15"/>
-        <text x="540" y="1790" text-anchor="middle" fill="#f8d568" font-size="68" font-weight="bold" font-family="Georgia, serif">Aniversário da Amanda</text>
-        <text x="540" y="1850" text-anchor="middle" fill="#ffffff" font-size="38" letter-spacing="6">18 • 12 • 2026</text>
-      `,
-      polaroid: `
-        <path d="M0,0 H1080 V1920 H0 Z M60,80 V1580 H1020 V80 Z" fill="#ffffff" fill-rule="evenodd"/>
-        <text x="540" y="1730" text-anchor="middle" fill="#222222" font-size="72" font-weight="bold" font-family="cursive, sans-serif">Bday da Amanda 🎉</text>
-        <text x="540" y="1810" text-anchor="middle" fill="#666666" font-size="40">#AmandaFaz32</text>
-      `,
-      neon: `
-        <rect x="35" y="35" width="1010" height="1850" rx="50" fill="none" stroke="#ff2a85" stroke-width="22"/>
-        <rect x="65" y="65" width="950" height="1790" rx="35" fill="none" stroke="#00f0ff" stroke-width="8"/>
-        <text x="540" y="1800" text-anchor="middle" fill="#00f0ff" font-size="66" font-weight="bold">★ FESTA DA AMANDA ★</text>
-      `,
-      none: ``
-    };
+    function drawFrame(ctx, type) {
+      ctx.save();
+      if (type === 'gold') {
+        ctx.strokeStyle = '#f8d568';
+        ctx.lineWidth = 22;
+        ctx.strokeRect(30, 30, 1020, 1860);
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5;
+        ctx.setLineDash([18, 18]);
+        ctx.strokeRect(60, 60, 960, 1800);
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#f8d568';
+        ctx.font = 'bold 64px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Aniversário da Amanda', 540, 1785);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '38px sans-serif';
+        ctx.fillText('18 • 12 • 2026', 540, 1845);
+      } else if (type === 'polaroid') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 1080, 80);
+        ctx.fillRect(0, 1580, 1080, 340);
+        ctx.fillRect(0, 0, 60, 1920);
+        ctx.fillRect(1020, 0, 60, 1920);
+
+        ctx.fillStyle = '#222222';
+        ctx.font = 'bold 70px cursive, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Bday da Amanda 🎉', 540, 1730);
+
+        ctx.fillStyle = '#666666';
+        ctx.font = '42px sans-serif';
+        ctx.fillText('#AmandaFaz32', 540, 1810);
+      } else if (type === 'neon') {
+        ctx.strokeStyle = '#ff2a85';
+        ctx.lineWidth = 24;
+        ctx.strokeRect(35, 35, 1010, 1850);
+
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(68, 68, 944, 1784);
+
+        ctx.fillStyle = '#00f0ff';
+        ctx.font = 'bold 62px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('★ FESTA DA AMANDA ★', 540, 1800);
+      }
+      ctx.restore();
+    }
 
     function setFrame(type) {
       currentFrame = type;
-      overlay.innerHTML = framesSVG[type];
+      const oCtx = overlay.getContext('2d');
+      oCtx.clearRect(0, 0, 1080, 1920);
+      drawFrame(oCtx, type);
       document.querySelectorAll('.frame-btn').forEach(b => b.classList.toggle('active', b.dataset.frame === type));
     }
     setFrame('gold');
@@ -115,7 +150,7 @@
         video.classList.toggle('mirror', facingMode === 'user');
         statusText.textContent = '';
       } catch (e) {
-        statusText.textContent = '⚠️ Toque no cadeado ao lado do endereço do site e permita o uso da Câmera.';
+        statusText.textContent = '⚠️ Permita o acesso à câmera no navegador.';
       }
     }
     startCamera();
@@ -153,30 +188,15 @@
       ctx.drawImage(video, sx, sy, sw, sh, 0, 0, 1080, 1920);
       ctx.restore();
 
-      if (currentFrame !== 'none') {
-        const svgStr = '<svg xmlns="http://w3.org" width="1080" height="1920" viewBox="0 0 1080 1920">' + framesSVG[currentFrame] + '</svg>';
-        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(svgBlob);
-        const img = new Image();
-        img.onload = () => {
-          ctx.drawImage(img, 0, 0);
-          URL.revokeObjectURL(url);
-          showPreview();
-        };
-        img.src = url;
-      } else {
-        showPreview();
-      }
-    };
+      drawFrame(ctx, currentFrame);
 
-    function showPreview() {
       video.classList.add('hidden');
       overlay.classList.add('hidden');
       canvas.classList.remove('hidden');
       document.getElementById('camera-controls').classList.add('hidden');
       document.getElementById('preview-controls').classList.remove('hidden');
       document.getElementById('frames-bar').classList.add('hidden');
-    }
+    };
 
     document.getElementById('btn-retake').onclick = () => {
       canvas.classList.add('hidden');
@@ -206,7 +226,7 @@
             await supabaseClient.from('photos').insert([{ storage_path: fileName, caption: currentFrame }]);
             statusText.textContent = '✅ Foto salva no celular e enviada para a nuvem da festa!';
           } else {
-            statusText.textContent = '✅ Foto salva no celular! (Falta liberar permissão de upload no bucket Supabase)';
+            statusText.textContent = '✅ Foto salva no celular! (Erro no envio para nuvem: ' + uploadError.message + ')';
           }
         } else {
           statusText.textContent = '✅ Foto salva no seu celular!';
