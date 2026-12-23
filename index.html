@@ -90,19 +90,10 @@
 
   <script>
     const DATA_FESTA = '09 • 01 • 2027';
-    const SUPABASE_URL = 'https://' + 'tthoeyevprylimwxmpgm' + '.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_STdUQf2GS81evFeb3YJLGg_KAQ-_f_A';
-    let supabaseClient = null;
-
-    // Carrega biblioteca do Supabase sem risco de quebra de link
-    const sbScript = document.createElement('script');
-    sbScript.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-    sbScript.onload = () => {
-      if (window.supabase) {
-        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-      }
-    };
-    document.head.appendChild(sbScript);
+    const PROJECT_ID = 'tthoeyevprylimwxmpgm';
+    const BASE_URL = 'https://' + PROJECT_ID + '.supabase.co';
+    const API_KEY = 'sb_publishable_STdUQf2GS81evFeb3YJLGg_KAQ-_f_A';
+    const BUCKET = 'party-photos';
 
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
@@ -112,7 +103,6 @@
     let currentFrame = 'gold';
     let stream = null;
 
-    // Alternar entre Câmera e Mural
     const tabCam = document.getElementById('tab-cam');
     const tabFeed = document.getElementById('tab-feed');
     const viewCam = document.getElementById('view-cam');
@@ -273,74 +263,99 @@
     document.getElementById('btn-save').onclick = () => {
       statusText.textContent = 'Enviando para o Mural da Festa...';
       canvas.toBlob(async (blob) => {
+        // 1. Download local no celular
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
         link.download = 'festa-amanda-' + Date.now() + '.jpg';
         link.click();
 
-        if (!supabaseClient) {
-          statusText.textContent = '✅ Salva no celular! (Recarregue a página se o mural demorar a conectar)';
-          return;
-        }
-
+        // 2. Upload direto via API REST do Storage
         const fileName = 'foto_' + Date.now() + '.jpg';
-        const { error: uploadError } = await supabaseClient.storage
-          .from('party-photos')
-          .upload(fileName, blob, { contentType: 'image/jpeg' });
+        try {
+          const uploadRes = await fetch(`${BASE_URL}/storage/v1/object/${BUCKET}/${fileName}`, {
+            method: 'POST',
+            headers: {
+              'apikey': API_KEY,
+              'Content-Type': 'image/jpeg',
+              'x-upsert': 'true'
+            },
+            body: blob
+          });
 
-        if (!uploadError) {
-          await supabaseClient.from('photos').insert([{ storage_path: fileName, caption: currentFrame }]);
-          statusText.textContent = '✅ Foto enviada! Toque em "Mural da Festa" lá em cima para ver.';
-        } else {
-          statusText.textContent = '⚠️ Salva no celular, mas o Mural bloqueou: ' + uploadError.message;
+          if (uploadRes.ok) {
+            await fetch(`${BASE_URL}/rest/v1/photos`, {
+              method: 'POST',
+              headers: {
+                'apikey': API_KEY,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal'
+              },
+              body: JSON.stringify({ storage_path: fileName, caption: currentFrame })
+            });
+            statusText.textContent = '✅ Foto enviada! Toque em "Mural da Festa" lá em cima para ver.';
+          } else {
+            const errTxt = await uploadRes.text();
+            statusText.textContent = '⚠️ Salva no celular, mas o Mural recusou (' + uploadRes.status + '): ' + errTxt;
+          }
+        } catch (err) {
+          statusText.textContent = '⚠️ Salva no celular, erro de rede: ' + err.message;
         }
       }, 'image/jpeg', 0.9);
     };
 
     async function loadFeed() {
       const feedList = document.getElementById('feed-list');
-      if (!supabaseClient) {
-        feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Conectando ao servidor...</p>';
-        return;
-      }
       feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Carregando fotos da festa...</p>';
 
-      const { data, error } = await supabaseClient.storage
-        .from('party-photos')
-        .list('', { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+      try {
+        const listRes = await fetch(`${BASE_URL}/storage/v1/object/list/${BUCKET}`, {
+          method: 'POST',
+          headers: {
+            'apikey': API_KEY,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            prefix: '',
+            limit: 100,
+            sortBy: { column: 'created_at', order: 'desc' }
+          })
+        });
 
-      if (error) {
-        feedList.innerHTML = '<p style="text-align:center; color:#ff6b6b;">Erro ao carregar mural: ' + error.message + '</p>';
-        return;
+        if (!listRes.ok) {
+          const errTxt = await listRes.text();
+          feedList.innerHTML = '<p style="text-align:center; color:#ff6b6b;">Erro ao abrir Mural (' + listRes.status + '): ' + errTxt + '</p>';
+          return;
+        }
+
+        const data = await listRes.json();
+        const validFiles = (data || []).filter(f => f.name && (f.name.endsWith('.jpg') || f.name.endsWith('.png')));
+
+        if (validFiles.length === 0) {
+          feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Nenhuma foto enviada ainda. Seja o primeiro!</p>';
+          return;
+        }
+
+        feedList.innerHTML = '';
+        validFiles.forEach(file => {
+          const publicUrl = `${BASE_URL}/storage/v1/object/public/${BUCKET}/${file.name}`;
+          const card = document.createElement('div');
+          card.className = 'post-card';
+          card.innerHTML = `
+            <div class="post-header">
+              <span>🎉 Convidado da Festa</span>
+              <span>09/01/2027</span>
+            </div>
+            <img class="post-img" src="${publicUrl}" loading="lazy" />
+            <div class="post-footer">
+              <span style="font-size:0.8rem; color:#888;">📸 #AmandaFaz32</span>
+              <a class="btn-dl" href="${publicUrl}" download="${file.name}" target="_blank">⬇️ Baixar Foto</a>
+            </div>
+          `;
+          feedList.appendChild(card);
+        });
+      } catch (err) {
+        feedList.innerHTML = '<p style="text-align:center; color:#ff6b6b;">Falha de conexão com o Mural: ' + err.message + '</p>';
       }
-
-      const validFiles = (data || []).filter(f => f.name.endsWith('.jpg') || f.name.endsWith('.png'));
-
-      if (validFiles.length === 0) {
-        feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Nenhuma foto enviada ainda. Seja o primeiro!</p>';
-        return;
-      }
-
-      feedList.innerHTML = '';
-      validFiles.forEach(file => {
-        const { data: urlData } = supabaseClient.storage.from('party-photos').getPublicUrl(file.name);
-        const publicUrl = urlData.publicUrl;
-
-        const card = document.createElement('div');
-        card.className = 'post-card';
-        card.innerHTML = `
-          <div class="post-header">
-            <span>🎉 Convidado da Festa</span>
-            <span>09/01/2027</span>
-          </div>
-          <img class="post-img" src="${publicUrl}" loading="lazy" />
-          <div class="post-footer">
-            <span style="font-size:0.8rem; color:#888;">📸 #AmandaFaz32</span>
-            <a class="btn-dl" href="${publicUrl}" download="${file.name}" target="_blank">⬇️ Baixar Foto</a>
-          </div>
-        `;
-        feedList.appendChild(card);
-      });
     }
 
     document.getElementById('btn-refresh').onclick = loadFeed;
