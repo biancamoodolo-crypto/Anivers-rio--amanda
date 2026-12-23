@@ -9,12 +9,10 @@
     body { background: #111; color: #fff; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 15px; }
     h1 { font-size: 1.3rem; margin-bottom: 12px; text-align: center; color: #f8d568; }
     
-    /* Abas de Navegação */
     .tabs { display: flex; gap: 8px; width: 100%; max-width: 380px; margin-bottom: 15px; background: #1c1c1c; padding: 5px; border-radius: 12px; }
     .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; background: transparent; color: #aaa; font-weight: bold; font-size: 0.95rem; cursor: pointer; }
     .tab-btn.active { background: #f8d568; color: #111; }
 
-    /* Área da Câmera */
     .camera-box { position: relative; width: 100%; max-width: 380px; aspect-ratio: 9/16; background: #000; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 25px rgba(0,0,0,0.6); }
     video, canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
     .mirror { transform: scaleX(-1); }
@@ -30,7 +28,6 @@
     #btn-save { background: #28a745; color: #fff; }
     #status { margin-top: 10px; font-size: 0.9rem; color: #f8d568; text-align: center; padding: 0 10px; }
 
-    /* Mural estilo Feed Social */
     #view-feed { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 18px; padding-bottom: 30px; }
     .feed-header { display: flex; justify-content: space-between; align-items: center; }
     .btn-refresh { background: #222; color: #f8d568; border: 1px solid #444; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
@@ -51,7 +48,6 @@
     <button type="button" class="tab-btn" id="tab-feed">🖼️ Mural da Festa</button>
   </div>
 
-  <!-- TELA 1: CÂMERA -->
   <div id="view-cam" style="width:100%; display:flex; flex-direction:column; align-items:center;">
     <div class="camera-box">
       <video id="video" class="mirror" autoplay playsinline muted></video>
@@ -79,7 +75,6 @@
     <p id="status"></p>
   </div>
 
-  <!-- TELA 2: MURAL ESTILO FACEBOOK -->
   <div id="view-feed" class="hidden">
     <div class="feed-header">
       <span style="color:#ccc; font-size:0.9rem;">Fotos enviadas pelos convidados</span>
@@ -90,8 +85,8 @@
 
   <script>
     const DATA_FESTA = '09 • 01 • 2027';
-    const PROJECT_ID = 'tthoeyevprylimwxmpgm';
-    const BASE_URL = 'https://' + PROJECT_ID + '.supabase.co';
+    const SUBDOMAIN = 'tthoeyevprylimwxmpgm';
+    const BASE_URL = 'https://' + SUBDOMAIN + '.supabase.co';
     const API_KEY = 'sb_publishable_STdUQf2GS81evFeb3YJLGg_KAQ-_f_A';
     const BUCKET = 'party-photos';
 
@@ -269,17 +264,15 @@
         link.click();
 
         const fileName = 'foto_' + Date.now() + '.jpg';
-        const formData = new FormData();
-        formData.append('cacheControl', '3600');
-        formData.append('', blob, fileName);
-
         try {
           const uploadRes = await fetch(BASE_URL + '/storage/v1/object/' + BUCKET + '/' + fileName, {
             method: 'POST',
             headers: {
-              'apikey': API_KEY
+              'apikey': API_KEY,
+              'Content-Type': 'image/jpeg',
+              'x-upsert': 'true'
             },
-            body: formData
+            body: blob
           });
 
           if (uploadRes.ok) {
@@ -308,36 +301,28 @@
       feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Carregando fotos da festa...</p>';
 
       try {
-        const listRes = await fetch(BASE_URL + '/storage/v1/object/list/' + BUCKET, {
-          method: 'POST',
+        const res = await fetch(BASE_URL + '/rest/v1/photos?select=storage_path,caption&order=id.desc&limit=100', {
+          method: 'GET',
           headers: {
-            'apikey': API_KEY,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            prefix: '',
-            limit: 100,
-            sortBy: { column: 'created_at', order: 'desc' }
-          })
+            'apikey': API_KEY
+          }
         });
 
-        if (!listRes.ok) {
-          const errTxt = await listRes.text();
-          feedList.innerHTML = '<p style="text-align:center; color:#ff6b6b;">Erro ao abrir Mural (' + listRes.status + '): ' + errTxt + '</p>';
+        if (!res.ok) {
+          const errTxt = await res.text();
+          feedList.innerHTML = '<p style="text-align:center; color:#ff6b6b;">Erro ao abrir Mural (' + res.status + '): ' + errTxt + '</p>';
           return;
         }
 
-        const data = await listRes.json();
-        const validFiles = (data || []).filter(f => f.name && (f.name.endsWith('.jpg') || f.name.endsWith('.png')));
-
-        if (validFiles.length === 0) {
+        const rows = await res.json();
+        if (!rows || rows.length === 0) {
           feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Nenhuma foto enviada ainda. Seja o primeiro!</p>';
           return;
         }
 
         feedList.innerHTML = '';
-        validFiles.forEach(file => {
-          const publicUrl = BASE_URL + '/storage/v1/object/public/' + BUCKET + '/' + file.name;
+        rows.forEach(item => {
+          const publicUrl = BASE_URL + '/storage/v1/object/public/' + BUCKET + '/' + item.storage_path;
           const card = document.createElement('div');
           card.className = 'post-card';
           card.innerHTML = `
@@ -348,7 +333,7 @@
             <img class="post-img" src="${publicUrl}" loading="lazy" />
             <div class="post-footer">
               <span style="font-size:0.8rem; color:#888;">📸 #AmandaFaz32</span>
-              <a class="btn-dl" href="${publicUrl}" download="${file.name}" target="_blank">⬇️ Baixar Foto</a>
+              <a class="btn-dl" href="${publicUrl}" download="${item.storage_path}" target="_blank">⬇️ Baixar Foto</a>
             </div>
           `;
           feedList.appendChild(card);
