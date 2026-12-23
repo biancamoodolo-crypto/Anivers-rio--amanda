@@ -263,27 +263,27 @@
     document.getElementById('btn-save').onclick = () => {
       statusText.textContent = 'Enviando para o Mural da Festa...';
       canvas.toBlob(async (blob) => {
-        // 1. Download local no celular
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
         link.download = 'festa-amanda-' + Date.now() + '.jpg';
         link.click();
 
-        // 2. Upload direto via API REST do Storage
         const fileName = 'foto_' + Date.now() + '.jpg';
+        const formData = new FormData();
+        formData.append('cacheControl', '3600');
+        formData.append('', blob, fileName);
+
         try {
-          const uploadRes = await fetch(`${BASE_URL}/storage/v1/object/${BUCKET}/${fileName}`, {
+          const uploadRes = await fetch(BASE_URL + '/storage/v1/object/' + BUCKET + '/' + fileName, {
             method: 'POST',
             headers: {
-              'apikey': API_KEY,
-              'Content-Type': 'image/jpeg',
-              'x-upsert': 'true'
+              'apikey': API_KEY
             },
-            body: blob
+            body: formData
           });
 
           if (uploadRes.ok) {
-            await fetch(`${BASE_URL}/rest/v1/photos`, {
+            await fetch(BASE_URL + '/rest/v1/photos', {
               method: 'POST',
               headers: {
                 'apikey': API_KEY,
@@ -308,7 +308,7 @@
       feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Carregando fotos da festa...</p>';
 
       try {
-        const listRes = await fetch(`${BASE_URL}/storage/v1/object/list/${BUCKET}`, {
+        const listRes = await fetch(BASE_URL + '/storage/v1/object/list/' + BUCKET, {
           method: 'POST',
           headers: {
             'apikey': API_KEY,
@@ -337,7 +337,7 @@
 
         feedList.innerHTML = '';
         validFiles.forEach(file => {
-          const publicUrl = `${BASE_URL}/storage/v1/object/public/${BUCKET}/${file.name}`;
+          const publicUrl = BASE_URL + '/storage/v1/object/public/' + BUCKET + '/' + file.name;
           const card = document.createElement('div');
           card.className = 'post-card';
           card.innerHTML = `
