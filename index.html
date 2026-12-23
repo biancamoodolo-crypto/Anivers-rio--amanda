@@ -3,12 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Aniversário Amanda - Cabine de Fotos</title>
-  <script src="https://jsdelivr.net"></script>
+  <title>Aniversário Amanda - Cabine e Mural</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #111; color: #fff; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 15px; }
-    h1 { font-size: 1.3rem; margin-bottom: 10px; text-align: center; color: #f8d568; }
+    h1 { font-size: 1.3rem; margin-bottom: 12px; text-align: center; color: #f8d568; }
+    
+    /* Abas de Navegação */
+    .tabs { display: flex; gap: 8px; width: 100%; max-width: 380px; margin-bottom: 15px; background: #1c1c1c; padding: 5px; border-radius: 12px; }
+    .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; background: transparent; color: #aaa; font-weight: bold; font-size: 0.95rem; cursor: pointer; }
+    .tab-btn.active { background: #f8d568; color: #111; }
+
+    /* Área da Câmera */
     .camera-box { position: relative; width: 100%; max-width: 380px; aspect-ratio: 9/16; background: #000; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 25px rgba(0,0,0,0.6); }
     video, canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
     .mirror { transform: scaleX(-1); }
@@ -22,40 +28,82 @@
     #btn-snap { background: #f8d568; color: #111; }
     #btn-retake { background: #444; color: #fff; }
     #btn-save { background: #28a745; color: #fff; }
-    .hidden { display: none !important; }
     #status { margin-top: 10px; font-size: 0.9rem; color: #f8d568; text-align: center; padding: 0 10px; }
+
+    /* Mural estilo Feed Social */
+    #view-feed { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 18px; padding-bottom: 30px; }
+    .feed-header { display: flex; justify-content: space-between; align-items: center; }
+    .btn-refresh { background: #222; color: #f8d568; border: 1px solid #444; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+    .post-card { background: #1c1c1c; border-radius: 16px; overflow: hidden; border: 1px solid #2c2c2c; }
+    .post-header { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; color: #ccc; }
+    .post-img { width: 100%; display: block; background: #000; }
+    .post-footer { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+    .btn-dl { background: #333; color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 8px; font-size: 0.85rem; font-weight: bold; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
   <h1>✨ Aniversário da Amanda ✨</h1>
 
-  <div class="camera-box">
-    <video id="video" class="mirror" autoplay playsinline muted></video>
-    <canvas id="canvas" class="hidden"></canvas>
-    <canvas id="frame-overlay" width="1080" height="1920"></canvas>
+  <div class="tabs">
+    <button type="button" class="tab-btn active" id="tab-cam">📷 Tirar Foto</button>
+    <button type="button" class="tab-btn" id="tab-feed">🖼️ Mural da Festa</button>
   </div>
 
-  <div class="frames-bar" id="frames-bar">
-    <button type="button" class="frame-btn active" data-frame="gold">✨ Dourada</button>
-    <button type="button" class="frame-btn" data-frame="polaroid">📸 Polaroid</button>
-    <button type="button" class="frame-btn" data-frame="neon">💖 Neon</button>
-    <button type="button" class="frame-btn" data-frame="none">Sem Moldura</button>
+  <!-- TELA 1: CÂMERA -->
+  <div id="view-cam" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+    <div class="camera-box">
+      <video id="video" class="mirror" autoplay playsinline muted></video>
+      <canvas id="canvas" class="hidden"></canvas>
+      <canvas id="frame-overlay" width="1080" height="1920"></canvas>
+    </div>
+
+    <div class="frames-bar" id="frames-bar">
+      <button type="button" class="frame-btn active" data-frame="gold">✨ Dourada</button>
+      <button type="button" class="frame-btn" data-frame="polaroid">📸 Polaroid</button>
+      <button type="button" class="frame-btn" data-frame="neon">💖 Neon</button>
+      <button type="button" class="frame-btn" data-frame="none">Sem Moldura</button>
+    </div>
+
+    <div class="controls" id="camera-controls">
+      <button type="button" class="action" id="btn-flip">🔄 Virar</button>
+      <button type="button" class="action" id="btn-snap">📷 Tirar Foto</button>
+    </div>
+
+    <div class="controls hidden" id="preview-controls">
+      <button type="button" class="action" id="btn-retake">↩️ Outra</button>
+      <button type="button" class="action" id="btn-save">⬇️ Salvar e Enviar</button>
+    </div>
+
+    <p id="status"></p>
   </div>
 
-  <div class="controls" id="camera-controls">
-    <button type="button" class="action" id="btn-flip">🔄 Virar</button>
-    <button type="button" class="action" id="btn-snap">📷 Tirar Foto</button>
+  <!-- TELA 2: MURAL ESTILO FACEBOOK -->
+  <div id="view-feed" class="hidden">
+    <div class="feed-header">
+      <span style="color:#ccc; font-size:0.9rem;">Fotos enviadas pelos convidados</span>
+      <button type="button" class="btn-refresh" id="btn-refresh">🔄 Atualizar</button>
+    </div>
+    <div id="feed-list" style="display:flex; flex-direction:column; gap:18px;"></div>
   </div>
-
-  <div class="controls hidden" id="preview-controls">
-    <button type="button" class="action" id="btn-retake">↩️ Outra</button>
-    <button type="button" class="action" id="btn-save">⬇️ Salvar e Enviar</button>
-  </div>
-
-  <p id="status"></p>
 
   <script>
+    const DATA_FESTA = '09 • 01 • 2027';
+    const SUPABASE_URL = 'https://' + 'tthoeyevprylimwxmpgm' + '.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_STdUQf2GS81evFeb3YJLGg_KAQ-_f_A';
+    let supabaseClient = null;
+
+    // Carrega biblioteca do Supabase sem risco de quebra de link
+    const sbScript = document.createElement('script');
+    sbScript.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    sbScript.onload = () => {
+      if (window.supabase) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+    };
+    document.head.appendChild(sbScript);
+
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
     const overlay = document.getElementById('frame-overlay');
@@ -64,16 +112,26 @@
     let currentFrame = 'gold';
     let stream = null;
 
-    let supabaseClient = null;
-    try {
-      const SUPABASE_URL = 'https://supabase.co';
-      const SUPABASE_KEY = 'sb_publishable_STdUQf2GS81evFeb3YJLGg_KAQ-_f_A';
-      if (window.supabase) {
-        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-      }
-    } catch (err) {
-      console.log(err);
-    }
+    // Alternar entre Câmera e Mural
+    const tabCam = document.getElementById('tab-cam');
+    const tabFeed = document.getElementById('tab-feed');
+    const viewCam = document.getElementById('view-cam');
+    const viewFeed = document.getElementById('view-feed');
+
+    tabCam.onclick = () => {
+      tabCam.classList.add('active');
+      tabFeed.classList.remove('active');
+      viewCam.classList.remove('hidden');
+      viewFeed.classList.add('hidden');
+    };
+
+    tabFeed.onclick = () => {
+      tabFeed.classList.add('active');
+      tabCam.classList.remove('active');
+      viewFeed.classList.remove('hidden');
+      viewCam.classList.add('hidden');
+      loadFeed();
+    };
 
     function drawFrame(ctx, type) {
       ctx.save();
@@ -95,7 +153,7 @@
 
         ctx.fillStyle = '#ffffff';
         ctx.font = '38px sans-serif';
-        ctx.fillText('18 • 12 • 2026', 540, 1845);
+        ctx.fillText(DATA_FESTA, 540, 1845);
       } else if (type === 'polaroid') {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, 1080, 80);
@@ -110,7 +168,7 @@
 
         ctx.fillStyle = '#666666';
         ctx.font = '42px sans-serif';
-        ctx.fillText('#AmandaFaz32', 540, 1810);
+        ctx.fillText('#AmandaFaz32 • ' + DATA_FESTA, 540, 1810);
       } else if (type === 'neon') {
         ctx.strokeStyle = '#ff2a85';
         ctx.lineWidth = 24;
@@ -121,9 +179,13 @@
         ctx.strokeRect(68, 68, 944, 1784);
 
         ctx.fillStyle = '#00f0ff';
-        ctx.font = 'bold 62px sans-serif';
+        ctx.font = 'bold 60px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('★ FESTA DA AMANDA ★', 540, 1800);
+        ctx.fillText('★ FESTA DA AMANDA ★', 540, 1785);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '36px sans-serif';
+        ctx.fillText(DATA_FESTA, 540, 1845);
       }
       ctx.restore();
     }
@@ -209,30 +271,79 @@
     };
 
     document.getElementById('btn-save').onclick = () => {
-      statusText.textContent = 'Salvando foto...';
+      statusText.textContent = 'Enviando para o Mural da Festa...';
       canvas.toBlob(async (blob) => {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
         link.download = 'festa-amanda-' + Date.now() + '.jpg';
         link.click();
 
-        if (supabaseClient) {
-          const fileName = 'foto_' + Date.now() + '.jpg';
-          const { error: uploadError } = await supabaseClient.storage
-            .from('party-photos')
-            .upload(fileName, blob, { contentType: 'image/jpeg' });
+        if (!supabaseClient) {
+          statusText.textContent = '✅ Salva no celular! (Recarregue a página se o mural demorar a conectar)';
+          return;
+        }
 
-          if (!uploadError) {
-            await supabaseClient.from('photos').insert([{ storage_path: fileName, caption: currentFrame }]);
-            statusText.textContent = '✅ Foto salva no celular e enviada para a nuvem da festa!';
-          } else {
-            statusText.textContent = '✅ Foto salva no celular! (Erro no envio para nuvem: ' + uploadError.message + ')';
-          }
+        const fileName = 'foto_' + Date.now() + '.jpg';
+        const { error: uploadError } = await supabaseClient.storage
+          .from('party-photos')
+          .upload(fileName, blob, { contentType: 'image/jpeg' });
+
+        if (!uploadError) {
+          await supabaseClient.from('photos').insert([{ storage_path: fileName, caption: currentFrame }]);
+          statusText.textContent = '✅ Foto enviada! Toque em "Mural da Festa" lá em cima para ver.';
         } else {
-          statusText.textContent = '✅ Foto salva no seu celular!';
+          statusText.textContent = '⚠️ Salva no celular, mas o Mural bloqueou: ' + uploadError.message;
         }
       }, 'image/jpeg', 0.9);
     };
+
+    async function loadFeed() {
+      const feedList = document.getElementById('feed-list');
+      if (!supabaseClient) {
+        feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Conectando ao servidor...</p>';
+        return;
+      }
+      feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Carregando fotos da festa...</p>';
+
+      const { data, error } = await supabaseClient.storage
+        .from('party-photos')
+        .list('', { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+
+      if (error) {
+        feedList.innerHTML = '<p style="text-align:center; color:#ff6b6b;">Erro ao carregar mural: ' + error.message + '</p>';
+        return;
+      }
+
+      const validFiles = (data || []).filter(f => f.name.endsWith('.jpg') || f.name.endsWith('.png'));
+
+      if (validFiles.length === 0) {
+        feedList.innerHTML = '<p style="text-align:center; color:#aaa;">Nenhuma foto enviada ainda. Seja o primeiro!</p>';
+        return;
+      }
+
+      feedList.innerHTML = '';
+      validFiles.forEach(file => {
+        const { data: urlData } = supabaseClient.storage.from('party-photos').getPublicUrl(file.name);
+        const publicUrl = urlData.publicUrl;
+
+        const card = document.createElement('div');
+        card.className = 'post-card';
+        card.innerHTML = `
+          <div class="post-header">
+            <span>🎉 Convidado da Festa</span>
+            <span>09/01/2027</span>
+          </div>
+          <img class="post-img" src="${publicUrl}" loading="lazy" />
+          <div class="post-footer">
+            <span style="font-size:0.8rem; color:#888;">📸 #AmandaFaz32</span>
+            <a class="btn-dl" href="${publicUrl}" download="${file.name}" target="_blank">⬇️ Baixar Foto</a>
+          </div>
+        `;
+        feedList.appendChild(card);
+      });
+    }
+
+    document.getElementById('btn-refresh').onclick = loadFeed;
   </script>
 </body>
 </html>
